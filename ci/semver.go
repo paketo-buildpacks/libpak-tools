@@ -49,8 +49,11 @@ type buildpackConfig struct {
 }
 
 type buildpackDependency struct {
-	ID      string `toml:"id"`
-	Version string `toml:"version"`
+	ID      string   `toml:"id"`
+	Version string   `toml:"version"`
+	OS      string   `toml:"os"`
+	Arch    string   `toml:"arch"`
+	Stacks  []string `toml:"stacks"`
 }
 
 type dependencyKey struct {
@@ -58,7 +61,12 @@ type dependencyKey struct {
 	Major uint64
 }
 
-type dependencyVersions map[string]*semver.Version
+type dependencyVersion struct {
+	version  *semver.Version
+	variants map[string]struct{}
+}
+
+type dependencyVersions map[string]*dependencyVersion
 
 type dependencyGroups map[dependencyKey]dependencyVersions
 
@@ -68,7 +76,8 @@ type dependencyGroups map[dependencyKey]dependencyVersions
 // newer line using a larger major version. Within a group the bump is measured
 // from the oldest version before to the newest version after, so retained
 // versions do not hide a larger change, such as 1.1.0 and 1.2.0 becoming 1.2.0
-// and 1.2.1, which is a minor bump.
+// and 1.2.1, which is a minor bump. Adding an OS, architecture, or stack variant
+// of an existing version is treated as a patch.
 func CalculateSemverBump(beforePath, afterPath string) (string, error) {
 	before, err := readDependencyGroups(beforePath)
 	if err != nil {
@@ -110,7 +119,16 @@ func readDependencyGroups(path string) (dependencyGroups, error) {
 			groups[key] = dependencyVersions{}
 		}
 
-		groups[key][dependency.Version] = version
+		entry, ok := groups[key][dependency.Version]
+		if !ok {
+			entry = &dependencyVersion{
+				version:  version,
+				variants: map[string]struct{}{},
+			}
+			groups[key][dependency.Version] = entry
+		}
+
+		entry.variants[dependencyVariantKey(dependency)] = struct{}{}
 	}
 
 	return groups, nil
@@ -129,6 +147,9 @@ func calculateBump(before, after dependencyGroups) string {
 		}
 
 		if sameVersions(beforeVersions, afterVersions) {
+			if !sameVariants(beforeVersions, afterVersions) {
+				highest = maxBump(highest, SemverBumpPatch)
+			}
 			continue
 		}
 
@@ -160,11 +181,36 @@ func sameVersions(a, b dependencyVersions) bool {
 	return true
 }
 
+func sameVariants(a, b dependencyVersions) bool {
+	if len(a) != len(b) {
+		return false
+	}
+
+	for version, aVersion := range a {
+		bVersion, ok := b[version]
+		if !ok || len(aVersion.variants) != len(bVersion.variants) {
+			return false
+		}
+
+		for variant := range aVersion.variants {
+			if _, ok := bVersion.variants[variant]; !ok {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func dependencyVariantKey(dependency buildpackDependency) string {
+	return fmt.Sprintf("%s\x00%s\x00%v", dependency.OS, dependency.Arch, dependency.Stacks)
+}
+
 func minVersion(versions dependencyVersions) *semver.Version {
 	var minimum *semver.Version
 	for _, version := range versions {
-		if minimum == nil || version.LessThan(minimum) {
-			minimum = version
+		if minimum == nil || version.version.LessThan(minimum) {
+			minimum = version.version
 		}
 	}
 
@@ -174,8 +220,8 @@ func minVersion(versions dependencyVersions) *semver.Version {
 func maxVersion(versions dependencyVersions) *semver.Version {
 	var maximum *semver.Version
 	for _, version := range versions {
-		if maximum == nil || version.GreaterThan(maximum) {
-			maximum = version
+		if maximum == nil || version.version.GreaterThan(maximum) {
+			maximum = version.version
 		}
 	}
 
