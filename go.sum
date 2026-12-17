@@ -37,8 +37,8 @@ github.com/mitchellh/hashstructure/v2 v2.0.2 h1:vGKWl0YJqUNxE8d+h8f6NJLcCJrgbhC4
 github.com/mitchellh/hashstructure/v2 v2.0.2/go.mod h1:MG3aRVU/N29oo/V/IhBX8GR/zz4kQkprJgF2EVszyDE=
 github.com/onsi/gomega v1.45.0 h1:xpeWdsohlUzRxFUutPre5uxBMq/Nf/P4WjkD652KCsc=
 github.com/onsi/gomega v1.45.0/go.mod h1:vBqSWf+GIMFRzr/kB1YAXm/6xEIPEBSUaxo2FuZUFRo=
-github.com/paketo-buildpacks/libpak/v2 v2.3.0 h1:+WeWWiUe39Lw0GS6E8QL14IPTfsNr4fp5N6i6gVQ85I=
-github.com/paketo-buildpacks/libpak/v2 v2.3.0/go.mod h1:x76Osw0sGAl2ZpD0sfotDVIMbpIZ6BRGfKZ+v1kAezQ=
+github.com/paketo-buildpacks/libpak/v2 v2.4.0 h1:a3ZWU6DMNu8jVMWpHGKJpklZL3u3modYmfMMzj/VsdY=
+github.com/paketo-buildpacks/libpak/v2 v2.4.0/go.mod h1:x76Osw0sGAl2ZpD0sfotDVIMbpIZ6BRGfKZ+v1kAezQ=
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
 github.com/sclevine/spec v1.4.0 h1:z/Q9idDcay5m5irkZ28M7PtQM4aOISzOpj4bUPkDee8=
 github.com/sclevine/spec v1.4.0/go.mod h1:LvpgJaFyvQzRvc1kaDs0bulYwzC70PbiYjC4QnFHkOM=

@@ -10,7 +10,7 @@ require (
 	github.com/jarcoal/httpmock v1.4.2
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/onsi/gomega v1.45.0
-	github.com/paketo-buildpacks/libpak/v2 v2.3.0
+	github.com/paketo-buildpacks/libpak/v2 v2.4.0
 	github.com/sclevine/spec v1.4.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
