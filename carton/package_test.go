@@ -160,6 +160,56 @@ include-files = [
 `)))
 		})
 
+		context("includes dependencies with checksum", func() {
+			it.Before(func() {
+				Expect(os.WriteFile(filepath.Join(path, "buildpack.toml"), []byte(`
+api = "0.0.0"
+
+[buildpack]
+name    = "test-name"
+version = "{{.version}}"
+
+[[metadata.dependencies]]
+id       = "test-id"
+name     = "test-name"
+version  = "1.1.1"
+uri      = "test-uri-1"
+checksum = "sha256:test-sha256-1"
+
+[metadata]
+pre-package   = "test-pre-package"
+include-files = [
+  "test-include-files",
+  "buildpack.toml",
+]
+`), 0600)).To(Succeed())
+			})
+
+			it("uses the hash portion of the checksum for dependency paths", func() {
+				carton.Package{
+					Source:              path,
+					Destination:         "test-destination",
+					IncludeDependencies: true,
+					CacheLocation:       "testdata",
+				}.Create(
+					carton.WithEntryWriter(entryWriter),
+					carton.WithExecutor(executor),
+					carton.WithExitHandler(exitHandler))
+
+				Expect(entryWriter.Calls).To(HaveLen(4))
+				Expect(entryWriter.Calls[0].Arguments[0]).To(Equal(filepath.Join(path, "buildpack.toml")))
+				Expect(entryWriter.Calls[0].Arguments[1]).To(Equal(filepath.Join("test-destination", "buildpack.toml")))
+
+				Expect(entryWriter.Calls[1].Arguments[0]).To(Equal("testdata/test-sha256-1.toml"))
+				Expect(entryWriter.Calls[1].Arguments[1]).To(Equal(filepath.Join("test-destination", "dependencies/test-sha256-1.toml")))
+				Expect(entryWriter.Calls[2].Arguments[0]).To(Equal("testdata/test-sha256-1/test-uri-1"))
+				Expect(entryWriter.Calls[2].Arguments[1]).To(Equal(filepath.Join("test-destination", "dependencies/test-sha256-1/test-uri-1")))
+
+				Expect(entryWriter.Calls[3].Arguments[0]).To(Equal(filepath.Join(path, "test-include-files")))
+				Expect(entryWriter.Calls[3].Arguments[1]).To(Equal(filepath.Join("test-destination", "test-include-files")))
+			})
+		})
+
 		context("includes dependencies", func() {
 			it.Before(func() {
 				Expect(os.WriteFile(filepath.Join(path, "buildpack.toml"), []byte(`
