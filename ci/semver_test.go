@@ -34,6 +34,14 @@ type dependency struct {
 	version string
 }
 
+type dependencyVariant struct {
+	id      string
+	version string
+	os      string
+	arch    string
+	stacks  []string
+}
+
 func testSemver(t *testing.T, context spec.G, it spec.S) {
 	var (
 		Expect = NewWithT(t).Expect
@@ -206,6 +214,84 @@ func testSemver(t *testing.T, context spec.G, it spec.S) {
 		}
 	})
 
+	context("variant changes", func() {
+		testCases := []struct {
+			name     string
+			before   []dependencyVariant
+			after    []dependencyVariant
+			expected string
+		}{
+			{
+				name: "adding an architecture to an existing version is a patch",
+				before: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+				},
+				after: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "arm64"},
+				},
+				expected: ci.SemverBumpPatch,
+			},
+			{
+				name: "adding an OS to an existing version is a patch",
+				before: []dependencyVariant{
+					{id: "jdk", version: "21.0.13", os: "linux", arch: "amd64"},
+				},
+				after: []dependencyVariant{
+					{id: "jdk", version: "21.0.13", os: "linux", arch: "amd64"},
+					{id: "jdk", version: "21.0.13", os: "windows", arch: "amd64"},
+				},
+				expected: ci.SemverBumpPatch,
+			},
+			{
+				name: "adding a stack to an existing version is a patch",
+				before: []dependencyVariant{
+					{id: "jdk", version: "21.0.13", stacks: []string{"io.buildpacks.stacks.jammy"}},
+				},
+				after: []dependencyVariant{
+					{id: "jdk", version: "21.0.13", stacks: []string{"io.buildpacks.stacks.jammy"}},
+					{id: "jdk", version: "21.0.13", stacks: []string{"io.buildpacks.stacks.noble"}},
+				},
+				expected: ci.SemverBumpPatch,
+			},
+			{
+				name: "reordering variants does not change the bump",
+				before: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "arm64"},
+				},
+				after: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "arm64"},
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+				},
+				expected: ci.SemverBumpNone,
+			},
+			{
+				name: "a variant addition alongside a new major line uses the higher bump",
+				before: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+				},
+				after: []dependencyVariant{
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "amd64"},
+					{id: "jdk", version: "8.0.514+1", os: "linux", arch: "arm64"},
+					{id: "jdk", version: "9.0.0", os: "linux", arch: "amd64"},
+				},
+				expected: ci.SemverBumpMajor,
+			},
+		}
+
+		for _, testCase := range testCases {
+			it(testCase.name, func() {
+				writeBuildpackTOMLWithVariants(t, before, testCase.before...)
+				writeBuildpackTOMLWithVariants(t, after, testCase.after...)
+
+				bump, err := ci.CalculateSemverBump(before, after)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(bump).To(Equal(testCase.expected))
+			})
+		}
+	})
+
 	context("invalid input", func() {
 		it("fails when the before file is missing", func() {
 			writeBuildpackTOML(t, after, dependency{"jdk", "11.0.32"})
@@ -234,6 +320,39 @@ func writeBuildpackTOML(t *testing.T, path string, dependencies ...dependency) {
 		fmt.Fprintln(&contents, "\n  [[metadata.dependencies]]")
 		fmt.Fprintf(&contents, "    id = %q\n", dependency.id)
 		fmt.Fprintf(&contents, "    version = %q\n", dependency.version)
+	}
+
+	if err := os.WriteFile(path, []byte(contents.String()), 0600); err != nil {
+		t.Fatalf("unable to write %s: %s", path, err)
+	}
+}
+
+func writeBuildpackTOMLWithVariants(t *testing.T, path string, dependencies ...dependencyVariant) {
+	t.Helper()
+
+	var contents strings.Builder
+	contents.WriteString("[metadata]\n")
+
+	for _, dependency := range dependencies {
+		fmt.Fprintln(&contents, "\n  [[metadata.dependencies]]")
+		fmt.Fprintf(&contents, "    id = %q\n", dependency.id)
+		fmt.Fprintf(&contents, "    version = %q\n", dependency.version)
+
+		if dependency.os != "" {
+			fmt.Fprintf(&contents, "    os = %q\n", dependency.os)
+		}
+
+		if dependency.arch != "" {
+			fmt.Fprintf(&contents, "    arch = %q\n", dependency.arch)
+		}
+
+		if len(dependency.stacks) > 0 {
+			quoted := make([]string, len(dependency.stacks))
+			for i, stack := range dependency.stacks {
+				quoted[i] = fmt.Sprintf("%q", stack)
+			}
+			fmt.Fprintf(&contents, "    stacks = [%s]\n", strings.Join(quoted, ", "))
+		}
 	}
 
 	if err := os.WriteFile(path, []byte(contents.String()), 0600); err != nil {
